@@ -218,7 +218,10 @@ class Block(nn.Module):
 
     def forward(self, x):
         h = self.ln_1(self.attention(x) + x)
-        gelu_h = self.c_out(F.gelu(self.c_fc(h)))
-        out = self.ln_2(h + self.resid_drop(gelu_h))
-        return out
+        linear_h = self.c_fc(h)
+        gelu_h = F.gelu(linear_h)
+        out_h = self.c_out(gelu_h)
+        out_h = self.resid_drop(out_h)
+        out_h = self.ln_2(h+out_h)
+        return out_h
 
