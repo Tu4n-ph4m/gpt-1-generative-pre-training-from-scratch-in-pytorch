@@ -159,3 +159,66 @@ class BPETokenizer:
 
         return text.strip()
 
+# Step 3 - Block
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class Block(nn.Module):
+    """x -> LN_1(x + masked multi-head attention(x)) -> LN_2(x1 + FFN(x1)), GELU in the FFN, dropout on both."""
+
+    def __init__(self, d_model, n_heads, d_ff, dropout=0.1):
+        super().__init__()
+        self.n_heads = n_heads
+        self.c_attn = nn.Linear(d_model, 3*d_model)
+        self.c_proj = nn.Linear(d_model, d_model)
+        self.c_fc = nn.Linear(d_model, d_ff)
+        self.c_out = nn.Linear(d_ff, d_model)
+        self.ln_1 = nn.LayerNorm(d_model)
+        self.ln_2 = nn.LayerNorm(d_model)
+        self.attn_drop = nn.Dropout(dropout)
+        self.resid_drop = nn.Dropout(dropout)
+        
+
+
+    def attention(self, x):
+        """(B, T, d) -> (B, T, d): causal multi-head self-attention, then c_proj and resid_drop."""
+        qkv = self.c_attn(x) 
+        Q, K, V = self.c_attn(x).chunk(3, dim = -1)
+
+        B,T, D = Q.shape
+        H = self.n_heads
+        d_head = D // H
+
+        Q = Q.reshape(B,T,H,d_head)
+        K = K.reshape(B,T,H,d_head)
+        V = V.reshape(B,T,H,d_head)
+
+        Q = Q.permute(0,2,1,3) #B,H,T,d_head
+        K = K.permute(0,2,1,3)
+        V = V.permute(0,2,1,3)
+
+        scores = Q @ K.permute(0,1,3,2)/math.sqrt(d_head) #B,H,T,T
+
+        mask = torch.triu(torch.full((T,T), -math.inf, device = x.device), diagonal = 1)
+        masked_scores = scores + mask
+        attn_weights = torch.softmax(masked_scores, dim = -1)
+        dropout_weights = self.attn_drop(attn_weights)
+        head_outputs = dropout_weights @ V #B,H,T,d
+
+        head_outputs = head_outputs.permute(0,2,1,3).reshape(B,T,D)
+
+        outputs = self.c_proj(head_outputs)
+        return self.resid_drop(outputs)
+
+
+
+
+    def forward(self, x):
+        h = self.ln_1(self.attention(x) + x)
+        gelu_h = self.c_out(F.gelu(self.c_fc(h)))
+        out = self.ln_2(h + self.resid_drop(gelu_h))
+        return out
+
