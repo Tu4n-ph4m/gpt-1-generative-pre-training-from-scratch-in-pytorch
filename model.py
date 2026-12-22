@@ -66,3 +66,96 @@ def learn_bpe(word_counts, n_merges):
 
     return merges
 
+# Step 2 - BPETokenizer
+class BPETokenizer:
+    def __init__(self, merges, alphabet, specials=("<eos>",)):
+
+        # Build vocabulary
+        self.tokens = (
+            list(alphabet)
+            + ["</w>"]
+            + [left + right for left, right in merges]
+            + list(specials)
+        )
+
+        # Token -> integer ID
+        self.ids = {
+            token: i for i, token in enumerate(self.tokens)
+        }
+
+        # Merge pair -> priority
+        self.ranks = {
+            pair: i for i, pair in enumerate(merges)
+        }
+
+        # Store previously encoded words
+        self.cache = {}
+
+    def __len__(self):
+        return len(self.tokens)
+
+    def encode_word(self, word):
+
+        # Return cached result
+        if word in self.cache:
+            return self.cache[word]
+
+        # Split into known characters
+        symbols = [c for c in word if c in self.ids]
+
+        if not symbols:
+            self.cache[word] = []
+            return []
+
+        symbols.append("</w>")
+
+        while len(symbols) > 1:
+
+            best_rank = float("inf")
+            best_idx = None
+
+            # Find adjacent pair with lowest rank
+            for i in range(len(symbols) - 1):
+                pair = (symbols[i], symbols[i + 1])
+
+                if pair in self.ranks:
+                    rank = self.ranks[pair]
+
+                    if rank < best_rank:
+                        best_rank = rank
+                        best_idx = i
+
+            # No more valid merges
+            if best_idx is None:
+                break
+
+            # Merge the selected pair
+            i = best_idx
+            symbols[i:i + 2] = [symbols[i] + symbols[i + 1]]
+
+        self.cache[word] = symbols
+
+        return symbols
+
+    def encode(self, text):
+        ids = []
+
+        for word in split_words(text):
+            symbols = self.encode_word(word)
+
+            for symbol in symbols:
+                ids.append(self.ids[symbol])
+
+        return ids
+
+    def decode(self, ids):
+
+        # Convert IDs back to tokens
+        tokens = [self.tokens[i] for i in ids]
+
+        # Join tokens and restore spaces
+        text = "".join(tokens)
+        text = text.replace("</w>", " ")
+
+        return text.strip()
+
