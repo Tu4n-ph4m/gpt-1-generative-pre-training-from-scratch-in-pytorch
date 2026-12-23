@@ -176,54 +176,45 @@ class Block(nn.Module):
         self.c_proj = nn.Linear(d_model, d_model)
         self.c_fc = nn.Linear(d_model, d_ff)
         self.c_out = nn.Linear(d_ff, d_model)
+
         self.ln_1 = nn.LayerNorm(d_model)
         self.ln_2 = nn.LayerNorm(d_model)
         self.attn_drop = nn.Dropout(dropout)
         self.resid_drop = nn.Dropout(dropout)
-        
-
 
     def attention(self, x):
         """(B, T, d) -> (B, T, d): causal multi-head self-attention, then c_proj and resid_drop."""
-        qkv = self.c_attn(x) 
-        Q, K, V = self.c_attn(x).chunk(3, dim = -1)
-
-        B,T, D = Q.shape
+        qkv = self.c_attn(x)
+        Q, K, V = qkv.chunk(3,dim = -1) #B,T,d
+        B, T, D = Q.shape
         H = self.n_heads
-        d_head = D // H
+        d_heads = D//H
+        Q = Q.reshape(B,T,H,d_heads).permute(0,2,1,3)
+        K = K.reshape(B,T,H,d_heads).permute(0,2,1,3)
+        V = V.reshape(B,T,H,d_heads).permute(0,2,1,3)
 
-        Q = Q.reshape(B,T,H,d_head)
-        K = K.reshape(B,T,H,d_head)
-        V = V.reshape(B,T,H,d_head)
+        scores = Q @ K.permute(0,1,3,2)/math.sqrt(d_heads)
+        mask = torch.triu(torch.full((T,T),-math.inf), diagonal = 1)
+        masked_scores = mask + scores
+        attn_weights = F.softmax(masked_scores, dim = -1)
+        dropped_attn_weights = self.attn_drop(attn_weights)
 
-        Q = Q.permute(0,2,1,3) #B,H,T,d_head
-        K = K.permute(0,2,1,3)
-        V = V.permute(0,2,1,3)
+        h_outputs = (dropped_attn_weights @ V).permute(0,2,1,3).reshape(B,T,D)
 
-        scores = Q @ K.permute(0,1,3,2)/math.sqrt(d_head) #B,H,T,T
+        outputs = self.c_proj(h_outputs)
 
-        mask = torch.triu(torch.full((T,T), -math.inf, device = x.device), diagonal = 1)
-        masked_scores = scores + mask
-        attn_weights = torch.softmax(masked_scores, dim = -1)
-        dropout_weights = self.attn_drop(attn_weights)
-        head_outputs = dropout_weights @ V #B,H,T,d
-
-        head_outputs = head_outputs.permute(0,2,1,3).reshape(B,T,D)
-
-        outputs = self.c_proj(head_outputs)
         return self.resid_drop(outputs)
 
 
-
-
     def forward(self, x):
-        h = self.ln_1(self.attention(x) + x)
-        linear_h = self.c_fc(h)
-        gelu_h = F.gelu(linear_h)
-        out_h = self.c_out(gelu_h)
-        out_h = self.resid_drop(out_h)
-        out_h = self.ln_2(h+out_h)
-        return out_h
+        h = self.attention(x) + x
+        norm_h = self.ln_1(h)
+        ff_1 = self.c_fc(norm_h)
+        gelu = F.gelu(ff_1)
+        ff_2 = self.c_out(gelu)
+        out = self.ln_2(norm_h + self.resid_drop(ff_2))
+
+        return out
 
 # Step 4 - GPT1
 import torch
