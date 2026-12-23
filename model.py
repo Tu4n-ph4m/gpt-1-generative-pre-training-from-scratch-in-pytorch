@@ -287,7 +287,7 @@ class GPT1(nn.Module):
         dtype = old_weights.dtype)
 
         with torch.no_grad():
-            new_emb.weight[:V].copy_(old_weights)
+            new_emb.weight[:V] = old_weights
             nn.init.normal_(new_emb.weight[V:], mean = 0, std = 0.02)
         
         self.tokens_embed = new_emb
