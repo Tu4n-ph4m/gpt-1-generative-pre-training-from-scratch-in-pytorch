@@ -225,3 +225,71 @@ class Block(nn.Module):
         out_h = self.ln_2(h+out_h)
         return out_h
 
+# Step 4 - GPT1
+import torch
+import torch.nn as nn
+
+
+class GPT1(nn.Module):
+    """h0 = W_e[idx] + W_p[0..T-1] -> dropout -> blocks -> logits = h @ W_e^T. Weights ~ N(0, 0.02^2)."""
+
+    def __init__(self, vocab_size, n_ctx=64, d_model=64, n_layers=4, n_heads=4, d_ff=256, dropout=0.1):
+        super().__init__()
+        self.n_ctx = n_ctx
+        self.tokens_embed = nn.Embedding(vocab_size, d_model)
+        self.positions_embed = nn.Embedding(n_ctx, d_model)
+        self.drop = nn.Dropout(dropout)
+        self.blocks = nn.ModuleList([
+            Block(d_model, n_heads, d_ff, dropout)
+            for _ in range(n_layers)
+        ])
+        self.apply(GPT1.init_weights)
+
+    @staticmethod
+    def init_weights(m): #m: individual modules 
+        if isinstance(m, (nn.Linear, nn.Embedding)):
+            nn.init.normal(m.weight, mean =0.0, std = 0.02)
+
+        if isinstance(m, nn.Linear) and m.bias is not None:
+            nn.init.zeros_(m.bias)
+        
+
+    def forward(self, idx):
+        """(B, T) ids -> (logits (B, T, V), h (B, T, d))."""
+        B, T = idx.shape
+
+        if T > self.n_ctx:
+            raise ValueError("Sequence exceeds context length")
+
+
+        x = self.tokens_embed(idx)#ids to tokens
+        positions = torch.arange(T, device = idx.device)
+        pos_x = self.positions_embed.weight[:T,:]
+        h = self.drop(x + pos_x)
+        for block in self.blocks:
+            h = block(h)
+        
+        logits = h @ self.tokens_embed.weight.T
+
+        return logits, h
+
+        
+
+
+
+
+    def add_tokens(self, n):
+        """Append n rows ~ N(0, 0.02^2) to the token embedding; return their ids."""
+        old_weights = self.tokens_embed.weight
+        V, D = old_weights.shape
+        new_emb = nn.Embedding(V+n,D,
+         device = old_weights.device,
+        dtype = old_weights.dtype)
+
+        with torch.no_grad():
+            new_emb.weight[:V].copy_(old_weights)
+            nn.init.normal_(new_emb.weight[V:], mean = 0, std = 0.02)
+        
+        self.tokens_embed = new_emb
+        return list(range(V,V+n))
+
