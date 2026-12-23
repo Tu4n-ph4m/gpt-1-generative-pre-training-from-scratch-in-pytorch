@@ -284,3 +284,20 @@ class GPT1(nn.Module):
         self.tokens_embed = new_emb
         return list(range(V,V+n))
 
+# Step 5 - lm_loss
+import torch
+import torch.nn.functional as F
+
+
+def lm_loss(logits, idx, mask=None):
+    """Mean of -log P(idx[:, t+1] | logits[:, t]) over predicted tokens (targets where mask[:, t+1] if a mask is given)."""
+    logits = logits[:,:-1,:]
+    targets = idx[:,1:]
+    log_probs =F.log_softmax(logits, dim = -1)
+    correct = torch.gather(log_probs, dim = -1, index = targets[...,None]).squeeze(-1)
+
+    if mask is not None:
+        correct =correct[mask[:,1:]]
+
+    return -torch.mean(correct)
+
