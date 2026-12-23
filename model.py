@@ -301,3 +301,16 @@ def lm_loss(logits, idx, mask=None):
 
     return -torch.mean(correct)
 
+# Step 6 - sample_batch
+import torch
+
+
+def sample_batch(stream, batch_size, n_ctx, generator=None):
+    """(batch_size, n_ctx) contiguous windows of stream with random starts."""
+    randoms = torch.randint(0,len(stream)-n_ctx+1, (batch_size,), generator = generator)
+    batch = []
+    for random in randoms:
+        batch.append(stream[random:random+n_ctx])
+
+    return torch.stack(batch)
+
