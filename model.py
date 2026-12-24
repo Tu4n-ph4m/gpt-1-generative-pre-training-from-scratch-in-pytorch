@@ -339,8 +339,8 @@ import math
 def lr_at(step, total, max_lr, warmup, schedule="cosine"):
     """Linear warm-up over `warmup` steps, then cosine (or linear) decay to 0 at `total`."""
     if step < warmup:
-        p = max_lr*(step+1)/warmup
-        return p
+    
+        return max_lr*(step+1)/warmup
     p = (step-warmup)/max(1,total - warmup)
     
     if schedule == "cosine":
