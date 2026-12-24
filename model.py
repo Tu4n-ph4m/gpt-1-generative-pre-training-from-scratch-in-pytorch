@@ -291,15 +291,19 @@ import torch.nn.functional as F
 
 def lm_loss(logits, idx, mask=None):
     """Mean of -log P(idx[:, t+1] | logits[:, t]) over predicted tokens (targets where mask[:, t+1] if a mask is given)."""
-    logits = logits[:,:-1,:]
-    targets = idx[:,1:]
-    log_probs =F.log_softmax(logits, dim = -1)
-    correct = torch.gather(log_probs, dim = -1, index = targets[...,None]).squeeze(-1)
+    B, T, V = logits.shape
+    logits = logits[:,:-1,:].reshape(B*(T-1),V)
+    targets = idx[:,1:].reshape(B*(T-1),)
+
+    # log_probs =F.log_softmax(logits, dim = -1)
+    # correct = torch.gather(log_probs, dim = -1, index = targets[...,None]).squeeze(-1)
 
     if mask is not None:
-        correct =correct[mask[:,1:]]
+        mask = mask[:, 1:].reshape(-1)
+        logits = logits[mask]
+        targets = targets[mask]
 
-    return -torch.mean(correct)
+    return F.cross_entropy(logits, targets)
 
 # Step 6 - sample_batch
 import torch
