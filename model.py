@@ -348,3 +348,31 @@ def lr_at(step, total, max_lr, warmup, schedule="cosine"):
     else:
         return max_lr*(1-p)
 
+# Step 9 - pretrain
+import torch
+
+
+def pretrain(model, stream, n_steps, batch_size, max_lr, warmup, weight_decay=0.01, generator=None, callback=None):
+    """AdamW + warm-up/cosine schedule on lm_loss of random windows; returns the list of losses."""
+    
+    optimizer = torch.optim.AdamW(param_groups([model], weight_decay = weight_decay), lr = max_lr)
+    model.train()
+    losses = []
+    for t in range(n_steps):
+        lr = lr_at(t, n_steps, max_lr, warmup, "cosine")
+        for param_group in optimizer.param_groups:
+            param_group['lr'] = lr 
+        idx = sample_batch(stream, batch_size, model.n_ctx, generator)
+        logits = model(idx)[0]
+        loss = lm_loss(logits, idx).float()
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        losses.append(loss.item())
+
+
+        if callback is not None:
+            callback(t+1, model)
+            model.train()
+    return losses
+
