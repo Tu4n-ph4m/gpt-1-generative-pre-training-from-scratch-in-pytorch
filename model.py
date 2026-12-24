@@ -314,3 +314,17 @@ def sample_batch(stream, batch_size, n_ctx, generator=None):
 
     return torch.stack(batch)
 
+# Step 7 - param_groups
+def param_groups(modules, weight_decay=0.01):
+    """[{params: weights with dim >= 2, weight_decay}, {params: biases and gains, weight_decay: 0.0}]."""
+    decayed = []
+    not_decayed = []
+    for module in modules:
+        for param in module.parameters():
+            if param.ndim >= 2:
+                decayed.append(param)
+            else:
+                not_decayed.append(param)
+        
+    return {"params": decayed,"weight_decay": weight_decay}, {"params": not_decayed, "weight_decay":0.0}
+
