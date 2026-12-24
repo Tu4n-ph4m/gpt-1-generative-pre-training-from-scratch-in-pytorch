@@ -332,3 +332,19 @@ def param_groups(modules, weight_decay=0.01):
         
     return {"params": decayed,"weight_decay": weight_decay}, {"params": not_decayed, "weight_decay":0.0}
 
+# Step 8 - lr_at
+import math
+
+
+def lr_at(step, total, max_lr, warmup, schedule="cosine"):
+    """Linear warm-up over `warmup` steps, then cosine (or linear) decay to 0 at `total`."""
+    if step < warmup:
+        p = max_lr*(step+1)/warmup
+        return p
+    p = (step-warmup)/max(1,total - warmup)
+    
+    if schedule == "cosine":
+        return max_lr*0.5*(1+math.cos(math.pi*p))
+    else:
+        return max_lr*(1-p)
+
